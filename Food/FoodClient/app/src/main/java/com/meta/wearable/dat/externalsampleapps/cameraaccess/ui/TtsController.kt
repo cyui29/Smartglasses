@@ -1,0 +1,89 @@
+/*
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ * All rights reserved.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+package com.meta.wearable.dat.externalsampleapps.cameraaccess.ui
+
+import android.content.Context
+import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+
+class TtsController(
+    context: Context,
+    private val callbacks: Callbacks,
+) {
+  interface Callbacks {
+    fun onReady()
+    fun onStart()
+    fun onDone()
+    fun onError()
+  }
+
+  private var ready = false
+  private var pendingText: String? = null
+  private lateinit var textToSpeech: TextToSpeech
+
+  init {
+    textToSpeech =
+        TextToSpeech(context.applicationContext) { status ->
+          ready = status == TextToSpeech.SUCCESS
+          if (ready) {
+            textToSpeech.language = Locale.KOREAN
+            callbacks.onReady()
+            pendingText?.let { text ->
+              pendingText = null
+              speak(text)
+            }
+          } else {
+            callbacks.onError()
+          }
+        }
+    textToSpeech.setOnUtteranceProgressListener(
+        object : UtteranceProgressListener() {
+          override fun onStart(utteranceId: String?) {
+            callbacks.onStart()
+          }
+
+          override fun onDone(utteranceId: String?) {
+            callbacks.onDone()
+          }
+
+          @Suppress("OVERRIDE_DEPRECATION")
+          @Deprecated("Deprecated in Android")
+          override fun onError(utteranceId: String?) {
+            callbacks.onError()
+          }
+
+          override fun onError(utteranceId: String?, errorCode: Int) {
+            callbacks.onError()
+          }
+        }
+    )
+  }
+
+  fun speak(text: String) {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return
+    if (!ready) {
+      pendingText = trimmed
+      return
+    }
+    textToSpeech.speak(trimmed, TextToSpeech.QUEUE_FLUSH, Bundle(), "food-analysis-tts")
+  }
+
+  fun stop() {
+    pendingText = null
+    textToSpeech.stop()
+  }
+
+  fun release() {
+    stop()
+    textToSpeech.shutdown()
+  }
+}

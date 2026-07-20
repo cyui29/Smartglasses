@@ -1,0 +1,20 @@
+{
+  "name": "food-client-local",
+  "interface": {
+    "displayName": "Food Client Local"
+  },
+  "plugins": [
+    {
+      "name": "mwdat-android",
+      "source": {
+        "source": "local",
+        "path": "./plugins/mwdat-android"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
