@@ -10,7 +10,7 @@ package com.meta.wearable.dat.externalsampleapps.cameraaccess.stream
 
 import java.util.Locale
 
-private const val CAPTURE_COMMAND = "사진 찍어줘"
+private const val CAPTURE_COMMAND_KEY = "사진찍어줘"
 private val PUNCTUATION = Regex("[\\p{P}\\p{S}]+")
 private val WHITESPACE = Regex("\\s+")
 
@@ -22,7 +22,7 @@ internal fun normalizeVoiceCommand(speech: String): String =
         .replace(WHITESPACE, " ")
 
 internal fun isCaptureVoiceCommand(speech: String): Boolean =
-    normalizeVoiceCommand(speech) == CAPTURE_COMMAND
+    normalizeVoiceCommand(speech).replace(" ", "") == CAPTURE_COMMAND_KEY
 
 internal class VoiceCaptureCommandGate(private val cooldownMs: Long = 2_000L) {
   private var lastAcceptedAtMs: Long? = null

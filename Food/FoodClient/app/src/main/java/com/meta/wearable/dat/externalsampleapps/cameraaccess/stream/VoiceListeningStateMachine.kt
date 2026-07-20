@@ -17,3 +17,35 @@ internal data class VoiceListeningSnapshot(
 
 internal fun shouldVoiceRecognitionBeActive(state: VoiceListeningSnapshot): Boolean =
     state.isStreaming && state.hasAudioPermission && state.isScreenActive && !state.isTtsSpeaking
+
+internal interface VoiceRecognitionSession {
+  fun startListening()
+  fun stopListening()
+}
+
+internal class VoiceRecognitionStateController(
+    private val session: VoiceRecognitionSession,
+) {
+  private var current =
+      VoiceListeningSnapshot(
+          isStreaming = false,
+          hasAudioPermission = false,
+          isTtsSpeaking = false,
+          isScreenActive = true,
+      )
+  private var active = false
+
+  fun update(next: VoiceListeningSnapshot) {
+    val shouldBeActive = shouldVoiceRecognitionBeActive(next)
+    when {
+      shouldBeActive && !active -> session.startListening()
+      !shouldBeActive && active -> session.stopListening()
+    }
+    current = next
+    active = shouldBeActive
+  }
+
+  fun onScreenDisposed() {
+    update(current.copy(isScreenActive = false))
+  }
+}

@@ -68,7 +68,8 @@ import com.meta.wearable.dat.externalsampleapps.cameraaccess.R
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.StreamUiState
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.StreamViewModel
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.VoiceListeningSnapshot
-import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.shouldVoiceRecognitionBeActive
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.VoiceRecognitionSession
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.stream.VoiceRecognitionStateController
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
 
 @Composable
@@ -308,43 +309,69 @@ private fun SpeechRecognitionEffect(
         )
       }
 
+  val voiceStateController =
+      androidx.compose.runtime.remember(speechController, streamViewModel, context) {
+        VoiceRecognitionStateController(
+            object : VoiceRecognitionSession {
+              override fun startListening() {
+                runCatching { speechController.start() }
+                    .onFailure {
+                      streamViewModel.onVoiceError(
+                          context.getString(R.string.voice_recognition_start_failed)
+                      )
+                    }
+              }
+
+              override fun stopListening() {
+                speechController.cancel()
+              }
+            }
+        )
+      }
+
   DisposableEffect(speechController, streamViewModel) {
     onDispose {
+      voiceStateController.onScreenDisposed()
       speechController.release()
       streamViewModel.onSpeechRecognitionStopped()
     }
   }
 
-  LaunchedEffect(streamState, listenRequest, microphoneGranted.value, isSpeaking, speechController) {
+  LaunchedEffect(
+      streamState,
+      listenRequest,
+      microphoneGranted.value,
+      isSpeaking,
+      voiceStateController,
+  ) {
+    val inactiveSnapshot =
+        VoiceListeningSnapshot(
+            isStreaming = false,
+            hasAudioPermission = microphoneGranted.value,
+            isTtsSpeaking = isSpeaking,
+        )
     if (streamState != StreamState.STREAMING) {
-      speechController.cancel()
+      voiceStateController.update(inactiveSnapshot)
       return@LaunchedEffect
     }
     if (!microphoneGranted.value) {
+      voiceStateController.update(inactiveSnapshot)
       permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
       return@LaunchedEffect
     }
     if (!speechController.isAvailable()) {
+      voiceStateController.update(inactiveSnapshot)
       streamViewModel.onVoiceError(context.getString(R.string.voice_recognition_unavailable))
       return@LaunchedEffect
     }
 
-    val shouldListen =
-        shouldVoiceRecognitionBeActive(
-            VoiceListeningSnapshot(
-                isStreaming = streamState == StreamState.STREAMING,
-                hasAudioPermission = microphoneGranted.value,
-                isTtsSpeaking = isSpeaking,
-            )
+    voiceStateController.update(
+        VoiceListeningSnapshot(
+            isStreaming = streamState == StreamState.STREAMING,
+            hasAudioPermission = microphoneGranted.value,
+            isTtsSpeaking = isSpeaking,
         )
-    if (shouldListen) {
-      runCatching { speechController.start() }
-          .onFailure {
-            streamViewModel.onVoiceError(context.getString(R.string.voice_recognition_start_failed))
-          }
-    } else {
-      speechController.cancel()
-    }
+    )
   }
 }
 
@@ -365,15 +392,15 @@ private fun TtsEffect(
                   override fun onReady() = Unit
 
                   override fun onStart() {
-                    streamViewModel.setSpeaking(true)
+                    streamViewModel.onTtsPlaybackStarting()
                   }
 
                   override fun onDone() {
-                    streamViewModel.setSpeaking(false)
+                    streamViewModel.onTtsPlaybackCompleted()
                   }
 
                   override fun onError() {
-                    streamViewModel.setSpeaking(false)
+                    streamViewModel.onTtsPlaybackFailed()
                   }
                 },
         )
@@ -384,13 +411,13 @@ private fun TtsEffect(
   LaunchedEffect(streamState, ttsText, ttsController) {
     if (streamState != StreamState.STREAMING) {
       ttsController.stop()
-      streamViewModel.setSpeaking(false)
+      streamViewModel.onTtsPlaybackCompleted()
       return@LaunchedEffect
     }
     if (ttsText.isBlank() || ttsText == lastSpokenText.value) return@LaunchedEffect
 
     lastSpokenText.value = ttsText
-    streamViewModel.setSpeaking(true)
+    streamViewModel.onTtsPlaybackStarting()
     ttsController.speak(ttsText)
   }
 }

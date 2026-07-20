@@ -6,8 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+val localProperties =
+    Properties().apply {
+      val propertiesFile = rootProject.file("local.properties")
+      if (propertiesFile.exists()) {
+        propertiesFile.inputStream().use(::load)
+      }
+    }
+val analysisServerUrl =
+    localProperties.getProperty("ANALYZE_SERVER_URL") ?: "http://192.168.0.2:8000"
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.jetbrains.kotlin.android)
@@ -34,6 +44,7 @@ android {
     // in Wearables Developer Center
     manifestPlaceholders["mwdat_application_id"] = ""
     manifestPlaceholders["mwdat_client_token"] = ""
+    buildConfigField("String", "ANALYSIS_SERVER_URL", "\"$analysisServerUrl\"")
   }
 
   buildTypes {

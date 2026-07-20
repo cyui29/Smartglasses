@@ -44,22 +44,30 @@ import com.meta.wearable.dat.core.selectors.DeviceSelector
 import com.meta.wearable.dat.core.session.DeviceSession
 import com.meta.wearable.dat.core.session.DeviceSessionState
 import com.meta.wearable.dat.core.types.DeviceSessionError
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.BuildConfig
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.analysis.FoodAnalysisClient
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.analysis.FoodAnalysisFailure
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.analysis.FoodAnalysisResult
+import com.meta.wearable.dat.externalsampleapps.cameraaccess.analysis.HttpFoodAnalysisClient
 import com.meta.wearable.dat.externalsampleapps.cameraaccess.wearables.WearablesViewModel
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @SuppressLint("AutoCloseableUse")
 class StreamViewModel(
     application: Application,
     private val wearablesViewModel: WearablesViewModel,
+    private val foodAnalysisClient: FoodAnalysisClient = HttpFoodAnalysisClient(BuildConfig.ANALYSIS_SERVER_URL),
 ) : AndroidViewModel(application) {
 
   companion object {
@@ -252,52 +260,65 @@ class StreamViewModel(
     wearablesViewModel.navigateToDeviceSelection()
   }
 
-  fun capturePhoto() {
+  fun capturePhoto(traceId: String = newTraceId("manual")) {
+    Log.i(
+        TAG,
+        "CaptureFlow traceId=$traceId stage=CAPTURE_REQUEST streamState=${uiState.value.streamState} isCapturing=${uiState.value.isCapturing} analysisInFlight=${uiState.value.analysisInFlight}",
+    )
     if (uiState.value.isCapturing || uiState.value.analysisInFlight) {
-      Log.d(TAG, "Photo capture or analysis already in progress, ignoring request")
+      Log.w(TAG, "CaptureFlow traceId=$traceId stage=CAPTURE_BLOCKED reason=busy")
       return
     }
 
     if (uiState.value.streamState == StreamState.STREAMING) {
-      Log.d(TAG, "Starting photo capture")
+      Log.i(TAG, "CaptureFlow traceId=$traceId stage=CAPTURE_SDK_CALL")
       _uiState.update { it.copy(isCapturing = true) }
 
       viewModelScope.launch {
         stream
             ?.capturePhoto()
             ?.onSuccess { photoData ->
-              Log.d(TAG, "Photo capture successful")
-              handlePhotoData(photoData)
-              _uiState.update { it.copy(isCapturing = false) }
+              val capturedPhoto = handlePhotoData(photoData)
+              val jpegBytes = capturedPhoto.toJpegBytes()
+              Log.i(
+                  TAG,
+                  "CaptureFlow traceId=$traceId stage=CAPTURE_SUCCESS width=${capturedPhoto.width} height=${capturedPhoto.height} jpegBytes=${jpegBytes.size}",
+              )
+              _uiState.update { it.copy(isCapturing = false, analysisInFlight = true, analysisError = null) }
+              analyzeCapturedPhoto(jpegBytes, traceId)
             }
             ?.onFailure { error, _ ->
-              Log.e(TAG, "Photo capture failed: ${error.description}")
+              Log.e(TAG, "CaptureFlow traceId=$traceId stage=CAPTURE_FAILED error=${error.description}")
               _uiState.update { it.copy(isCapturing = false) }
             }
       }
     } else {
       Log.w(
           TAG,
-          "Cannot capture photo: stream not active (state=${uiState.value.streamState})",
+          "CaptureFlow traceId=$traceId stage=CAPTURE_BLOCKED reason=stream_not_streaming streamState=${uiState.value.streamState}",
       )
     }
   }
 
   fun onSpeechRecognitionStarted() {
+    Log.d(TAG, "VoiceFlow stage=STT_LISTENING_STARTED")
     _uiState.update { it.copy(isListening = true, voiceError = null) }
   }
 
   fun onSpeechRecognitionStopped() {
+    Log.d(TAG, "VoiceFlow stage=STT_LISTENING_STOPPED")
     _uiState.update { it.copy(isListening = false) }
   }
 
   fun onSpeechPartialResult(speech: String) {
     if (speech.isBlank()) return
+    Log.d(TAG, "VoiceFlow stage=STT_PARTIAL_RESULT textLength=${speech.length}")
     _uiState.update { it.copy(recognizedSpeech = speech, voiceError = null) }
   }
 
   fun onSpeechFinalResult(speech: String, nowMs: Long = SystemClock.elapsedRealtime()) {
     if (speech.isBlank()) {
+      Log.w(TAG, "VoiceFlow stage=STT_FINAL_RESULT blank=true")
       onSpeechRecognitionStopped()
       return
     }
@@ -306,19 +327,31 @@ class StreamViewModel(
       it.copy(recognizedSpeech = speech, isListening = false, voiceError = null)
     }
     val state = _uiState.value
-    if (
+    val normalizedSpeech = normalizeVoiceCommand(speech)
+    val isCaptureCommand = isCaptureVoiceCommand(speech)
+    val isCaptureBlocked = state.isCapturing || state.analysisInFlight
+    Log.i(
+        TAG,
+        "VoiceFlow stage=STT_FINAL_RESULT blank=false textLength=${speech.length} normalized=\"$normalizedSpeech\" captureCommand=$isCaptureCommand isCapturing=${state.isCapturing} analysisInFlight=${state.analysisInFlight}",
+    )
+    val accepted =
         voiceCaptureCommandGate.shouldCapture(
             speech = speech,
             isFinal = true,
-            isCaptureBlocked = state.isCapturing || state.analysisInFlight,
+            isCaptureBlocked = isCaptureBlocked,
             nowMs = nowMs,
         )
-    ) {
-      capturePhoto()
+    Log.i(
+        TAG,
+        "VoiceFlow stage=COMMAND_GATE accepted=$accepted reason=${voiceCommandGateReason(isCaptureCommand, isCaptureBlocked, accepted)}",
+    )
+    if (accepted) {
+      capturePhoto(traceId = newTraceId("voice"))
     }
   }
 
   fun onVoiceError(message: String) {
+    Log.w(TAG, "VoiceFlow stage=STT_ERROR message=$message")
     _uiState.update { it.copy(isListening = false, voiceError = message) }
   }
 
@@ -326,17 +359,40 @@ class StreamViewModel(
     _uiState.update { it.copy(isSpeaking = isSpeaking) }
   }
 
+  fun onTtsPlaybackStarting() {
+    _uiState.update { it.copy(isSpeaking = true, isListening = false) }
+  }
+
+  fun onTtsPlaybackCompleted() {
+    _uiState.update { state ->
+      state.copy(
+          isSpeaking = false,
+          isListening = state.isListening && state.streamState == StreamState.STREAMING,
+      )
+    }
+  }
+
+  fun onTtsPlaybackFailed() {
+    _uiState.update { state ->
+      state.copy(
+          isSpeaking = false,
+          isListening = state.isListening && state.streamState == StreamState.STREAMING,
+      )
+    }
+  }
+
   fun setAnalysisInFlight(inFlight: Boolean) {
     _uiState.update { it.copy(analysisInFlight = inFlight, analysisError = null) }
   }
 
   fun setAnalysisResult(foodName: String, recipeText: String, ttsText: String = recipeText) {
+    val spokenText = ttsText.ifBlank { buildAnalysisSpeechText(foodName, recipeText) }
     _uiState.update {
       it.copy(
           analysisInFlight = false,
           foodName = foodName,
           recipeText = recipeText.take(MAX_RECIPE_LENGTH),
-          ttsText = ttsText,
+          ttsText = spokenText,
           analysisError = null,
       )
     }
@@ -379,6 +435,13 @@ class StreamViewModel(
     }
   }
 
+  private fun buildAnalysisSpeechText(foodName: String, recipeText: String): String =
+      when {
+        foodName.isBlank() -> recipeText
+        recipeText.isBlank() -> foodName
+        else -> "$foodName. $recipeText"
+      }
+
   private fun handleVideoFrame(videoFrame: VideoFrame) {
     // VideoFrame contains raw I420 video data in a ByteBuffer
     // Use optimized YuvToBitmapConverter for direct I420 to ARGB conversion
@@ -398,7 +461,7 @@ class StreamViewModel(
     }
   }
 
-  private fun handlePhotoData(photo: PhotoData) {
+  private fun handlePhotoData(photo: PhotoData): Bitmap {
     val capturedPhoto =
         when (photo) {
           is PhotoData.Bitmap -> photo.bitmap
@@ -413,7 +476,58 @@ class StreamViewModel(
           }
         }
     _uiState.update { it.copy(capturedPhoto = capturedPhoto, isShareDialogVisible = true) }
+    return capturedPhoto
   }
+
+  private fun Bitmap.toJpegBytes(): ByteArray {
+    val output = java.io.ByteArrayOutputStream()
+    check(compress(Bitmap.CompressFormat.JPEG, 90, output)) { "JPEG compression failed" }
+    return output.toByteArray()
+  }
+
+  private fun analyzeCapturedPhoto(jpegBytes: ByteArray, traceId: String) {
+    Log.i(TAG, "CaptureFlow traceId=$traceId stage=ANALYSIS_START jpegBytes=${jpegBytes.size}")
+    viewModelScope.launch {
+      when (
+          val result =
+              withContext(Dispatchers.IO) { foodAnalysisClient.analyze(jpegBytes, traceId) }
+      ) {
+        is FoodAnalysisResult.Success -> {
+          Log.i(TAG, "CaptureFlow traceId=$traceId stage=ANALYSIS_SUCCESS")
+          setAnalysisResult(result.analysis.foodName, result.analysis.recipe, result.analysis.ttsText)
+        }
+        is FoodAnalysisResult.Failure -> {
+          Log.w(TAG, "CaptureFlow traceId=$traceId stage=ANALYSIS_FAILED reason=${result.reason}")
+          setAnalysisError(result.reason.userMessage())
+        }
+      }
+    }
+  }
+
+  private fun newTraceId(source: String): String = "$source-${SystemClock.elapsedRealtime()}"
+
+  private fun voiceCommandGateReason(
+      isCaptureCommand: Boolean,
+      isCaptureBlocked: Boolean,
+      accepted: Boolean,
+  ): String =
+      when {
+        accepted -> "accepted"
+        isCaptureBlocked -> "busy"
+        !isCaptureCommand -> "no_match"
+        else -> "cooldown_or_unknown"
+      }
+
+  private fun FoodAnalysisFailure.userMessage(): String =
+      when (this) {
+        FoodAnalysisFailure.Network, FoodAnalysisFailure.Timeout ->
+            "사진은 촬영됐지만 분석 서버에 연결하지 못했습니다. 서버 주소, 같은 네트워크 연결, 서버 실행 상태를 확인하세요."
+        is FoodAnalysisFailure.Http, FoodAnalysisFailure.ServerAnalysisFailed ->
+            "사진은 촬영됐지만 분석 서버가 처리하지 못했습니다. 서버 실행 상태를 확인하세요."
+        FoodAnalysisFailure.InvalidResponse ->
+            "사진은 촬영됐지만 분석 서버 응답이 올바르지 않습니다. 서버 설정을 확인하세요."
+        FoodAnalysisFailure.NotFood -> "음식 사진을 찾지 못했습니다. 음식이 잘 보이도록 다시 촬영하세요."
+      }
 
   // HEIC Decoding with EXIF transformation
   private fun decodeHeic(heicBytes: ByteArray, transform: Matrix): Bitmap {
@@ -502,6 +616,8 @@ class StreamViewModel(
   class Factory(
       private val application: Application,
       private val wearablesViewModel: WearablesViewModel,
+      private val foodAnalysisClient: FoodAnalysisClient =
+          HttpFoodAnalysisClient(BuildConfig.ANALYSIS_SERVER_URL),
   ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
       if (modelClass.isAssignableFrom(StreamViewModel::class.java)) {
@@ -509,6 +625,7 @@ class StreamViewModel(
         return StreamViewModel(
             application = application,
             wearablesViewModel = wearablesViewModel,
+            foodAnalysisClient = foodAnalysisClient,
         )
             as T
       }

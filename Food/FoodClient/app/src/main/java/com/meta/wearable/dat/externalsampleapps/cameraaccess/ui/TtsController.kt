@@ -27,11 +27,15 @@ class TtsController(
 
   private var ready = false
   private var pendingText: String? = null
+  private var released = false
+  private var activeUtteranceId: String? = null
+  private var nextUtteranceId = 0
   private lateinit var textToSpeech: TextToSpeech
 
   init {
     textToSpeech =
         TextToSpeech(context.applicationContext) { status ->
+          if (released) return@TextToSpeech
           ready = status == TextToSpeech.SUCCESS
           if (ready) {
             textToSpeech.language = Locale.KOREAN
@@ -47,43 +51,66 @@ class TtsController(
     textToSpeech.setOnUtteranceProgressListener(
         object : UtteranceProgressListener() {
           override fun onStart(utteranceId: String?) {
-            callbacks.onStart()
+            if (isCurrentUtterance(utteranceId)) callbacks.onStart()
           }
 
           override fun onDone(utteranceId: String?) {
-            callbacks.onDone()
+            if (isCurrentUtterance(utteranceId)) {
+              activeUtteranceId = null
+              callbacks.onDone()
+            }
           }
 
           @Suppress("OVERRIDE_DEPRECATION")
           @Deprecated("Deprecated in Android")
           override fun onError(utteranceId: String?) {
-            callbacks.onError()
+            handleUtteranceError(utteranceId)
           }
 
           override fun onError(utteranceId: String?, errorCode: Int) {
-            callbacks.onError()
+            handleUtteranceError(utteranceId)
           }
         }
     )
   }
 
   fun speak(text: String) {
+    if (released) return
     val trimmed = text.trim()
     if (trimmed.isEmpty()) return
     if (!ready) {
       pendingText = trimmed
       return
     }
-    textToSpeech.speak(trimmed, TextToSpeech.QUEUE_FLUSH, Bundle(), "food-analysis-tts")
+    val utteranceId = "food-analysis-tts-${nextUtteranceId++}"
+    activeUtteranceId = utteranceId
+    val result = textToSpeech.speak(trimmed, TextToSpeech.QUEUE_FLUSH, Bundle(), utteranceId)
+    if (result == TextToSpeech.ERROR) {
+      activeUtteranceId = null
+      callbacks.onError()
+    }
   }
 
   fun stop() {
     pendingText = null
+    activeUtteranceId = null
     textToSpeech.stop()
   }
 
   fun release() {
+    if (released) return
+    released = true
     stop()
     textToSpeech.shutdown()
+  }
+
+  private fun isCurrentUtterance(utteranceId: String?): Boolean =
+      !released && utteranceId != null && utteranceId == activeUtteranceId
+
+  private fun handleUtteranceError(utteranceId: String?) {
+    if (isCurrentUtterance(utteranceId)) {
+      activeUtteranceId = null
+      callbacks.onError()
+    }
   }
 }

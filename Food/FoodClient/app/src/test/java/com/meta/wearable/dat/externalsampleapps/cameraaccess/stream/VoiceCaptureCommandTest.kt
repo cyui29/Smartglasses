@@ -16,6 +16,8 @@ class VoiceCaptureCommandTest {
   @Test
   fun `recognizes the capture command`() {
     assertTrue(isCaptureVoiceCommand("사진 찍어줘"))
+    assertTrue(isCaptureVoiceCommand("사진찍어줘"))
+    assertTrue(isCaptureVoiceCommand("사진 찍어 줘"))
   }
 
   @Test
@@ -99,4 +101,121 @@ class VoiceCaptureCommandTest {
         )
     )
   }
+
+
+  @Test
+  fun `state controller starts listening when streaming with microphone permission`() {
+    val fakeSession = FakeVoiceRecognitionSession()
+    val controller = VoiceRecognitionStateController(fakeSession)
+
+    controller.update(
+        VoiceListeningSnapshot(
+            isStreaming = true,
+            hasAudioPermission = true,
+            isTtsSpeaking = false,
+        )
+    )
+
+    assertTrue(fakeSession.isListening)
+    assertTrue(fakeSession.startCount == 1)
+  }
+
+  @Test
+  fun `state controller pauses listening while tts speaks and resumes after completion`() {
+    val fakeSession = FakeVoiceRecognitionSession()
+    val controller = VoiceRecognitionStateController(fakeSession)
+
+    controller.update(
+        VoiceListeningSnapshot(
+            isStreaming = true,
+            hasAudioPermission = true,
+            isTtsSpeaking = false,
+        )
+    )
+    controller.update(
+        VoiceListeningSnapshot(
+            isStreaming = true,
+            hasAudioPermission = true,
+            isTtsSpeaking = true,
+        )
+    )
+    controller.update(
+        VoiceListeningSnapshot(
+            isStreaming = true,
+            hasAudioPermission = true,
+            isTtsSpeaking = false,
+        )
+    )
+
+    assertTrue(fakeSession.isListening)
+    assertTrue(fakeSession.startCount == 2)
+    assertTrue(fakeSession.stopCount == 1)
+  }
+
+  @Test
+  fun `state controller keeps stream usable when microphone permission is denied`() {
+    val fakeSession = FakeVoiceRecognitionSession()
+    val controller = VoiceRecognitionStateController(fakeSession)
+
+    controller.update(
+        VoiceListeningSnapshot(
+            isStreaming = true,
+            hasAudioPermission = false,
+            isTtsSpeaking = false,
+        )
+    )
+
+    assertFalse(fakeSession.isListening)
+    assertTrue(fakeSession.startCount == 0)
+    assertTrue(fakeSession.stopCount == 0)
+  }
+
+  @Test
+  fun `late tts completion after screen disposal does not restart listening`() {
+    val fakeSession = FakeVoiceRecognitionSession()
+    val controller = VoiceRecognitionStateController(fakeSession)
+
+    controller.update(
+        VoiceListeningSnapshot(
+            isStreaming = true,
+            hasAudioPermission = true,
+            isTtsSpeaking = false,
+        )
+    )
+    controller.onScreenDisposed()
+    controller.update(
+        VoiceListeningSnapshot(
+            isStreaming = true,
+            hasAudioPermission = true,
+            isTtsSpeaking = false,
+            isScreenActive = false,
+        )
+    )
+
+    assertFalse(fakeSession.isListening)
+    assertTrue(fakeSession.startCount == 1)
+    assertTrue(fakeSession.stopCount == 1)
+  }
+
+  private class FakeVoiceRecognitionSession : VoiceRecognitionSession {
+    var isListening = false
+      private set
+    var startCount = 0
+      private set
+    var stopCount = 0
+      private set
+
+    override fun startListening() {
+      if (isListening) return
+      isListening = true
+      startCount += 1
+    }
+
+    override fun stopListening() {
+      if (!isListening) return
+      isListening = false
+      stopCount += 1
+    }
+  }
+
 }
