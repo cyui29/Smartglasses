@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2" project="displayaccess">
+
+    <string name="app_name" description="App name">Display Access</string>
+    <string name="settings_title" description="Settings screen title">Settings</string>
+    <string name="system_section" description="System section title">System</string>
+    <string name="devices_section" description="Devices section title">Devices</string>
+    <string name="samples_tab" description="Samples tab label">Samples</string>
+    <string name="settings_tab" description="Settings tab label">Settings</string>
+    <string name="no_devices_found" description="No devices text">No devices found</string>
+    <string name="device_preparing" description="Preparing device status">Preparing</string>
+
+    <!-- Connect Screen -->
+    <string name="connect_title" description="Connect screen title">Connect</string>
+    <string name="register_button" description="Register button">Connect my glasses</string>
+    <string name="unregister_button" description="Unregister button">Disconnect</string>
+    <string name="update_firmware_button" description="Open firmware update">Update firmware</string>
+    <string name="update_dat_app_button" description="Open DAT app update on glasses">Update app on glasses</string>
+    <string name="compatibility_issue_title" description="Compatibility issue title">Compatibility issue</string>
+    <string name="compatibility_issue_firmware_message" description="Firmware compatibility issue message">Your glasses firmware needs an update before Display Access can start.</string>
+    <string name="compatibility_issue_dat_app_message" description="DAT app compatibility issue message">The app on your glasses needs an update before Display Access can start.</string>
+    <string name="compatibility_issue_both_message" description="Firmware and DAT app compatibility issue message">Your glasses firmware and app need updates before Display Access can start.</string>
+
+    <!-- Registration States -->
+    <string name="status_unavailable" description="Unavailable state">Unavailable</string>
+    <string name="status_available" description="Available state">Available</string>
+    <string name="status_registering" description="Registering state">Connecting...</string>
+    <string name="status_unregistering" description="Disconnecting state">Disconnecting...</string>
+    <string name="status_registered" description="Registered state">Registered</string>
+
+    <!-- Device States -->
+    <string name="device_connected" description="Device connected">Connected</string>
+    <string name="device_disconnected" description="Device disconnected">Disconnected</string>
+    <string name="device_update_required" description="Device update required">Update required</string>
+
+    <!-- Samples -->
+    <string name="samples_title" description="Samples list title">Sample apps</string>
+    <string name="sample_car_maintenance" description="Car maintenance sample">Car maintenance guide</string>
+    <string name="sample_car_maintenance_desc" description="Car maintenance description">A sample display experience that guides you through a car maintenance task step by step.</string>
+    <string name="try_it_button" description="Try it button">Try it</string>
+    <string name="voice_test_title" description="Speech test screen title">Voice loop test</string>
+    <string name="voice_test_description" description="Speech test description">Run speech recognition and text to speech on the phone so you can verify the Task 04 loop without display hardware.</string>
+    <string name="voice_test_open_button" description="Voice test entry button">Open voice test</string>
+    <string name="voice_test_badge" description="Voice test badge">STT / TTS</string>
+    <string name="voice_status_card_title" description="Voice status card title">Runtime status</string>
+    <string name="voice_status_label" description="Voice status label">Voice state</string>
+    <string name="tts_status_label" description="TTS status label">TTS state</string>
+    <string name="recognizer_status_label" description="Recognizer status label">Recognizer</string>
+    <string name="recognizer_available" description="Recognizer available">Available</string>
+    <string name="recognizer_unavailable" description="Recognizer unavailable">Unavailable</string>
+    <string name="voice_transcript_card_title" description="Voice transcript card title">Transcript</string>
+    <string name="place_intent_card_title" description="Place intent card title">Place intent</string>
+    <string name="place_intent_search_text" description="Place intent searchText label">searchText</string>
+    <string name="place_intent_place_type" description="Place intent placeType label">placeType</string>
+    <string name="place_intent_locality_hint" description="Place intent localityHint label">localityHint</string>
+    <string name="place_intent_qualifiers" description="Place intent qualifiers label">qualifiers</string>
+    <string name="place_intent_clarification" description="Place intent clarification label">needsClarification</string>
+    <string name="destination_search_card_title" description="Destination search card title">Destination search</string>
+    <string name="destination_search_state" description="Destination search state label">Search state</string>
+    <string name="destination_selected" description="Selected destination label">Selected</string>
+    <string name="destination_candidates" description="Destination candidates label">Candidates</string>
+    <string name="destination_location_unavailable" description="Location unavailable for destination search">Current location is required before Places search.</string>
+    <string name="destination_no_results" description="No destination results">No Places results found.</string>
+    <string name="destination_controls_title" description="Destination controls title">Destination</string>
+    <string name="destination_analyze_button" description="Analyze destination button">Analyze destination</string>
+    <string name="navigation_status_card_title" description="Navigation status card title">Navigation</string>
+    <string name="location_quality_label" description="Location quality label">Location quality</string>
+    <string name="heading_quality_label" description="Heading quality label">Heading quality</string>
+    <string name="navigation_distance_label" description="Navigation distance label">Distance</string>
+    <string name="navigation_relative_bearing_label" description="Navigation relative bearing label">Relative bearing</string>
+    <string name="navigation_arrow_sector_label" description="Navigation arrow sector label">Arrow sector</string>
+    <string name="navigation_arrived_label" description="Navigation arrived label">Arrived</string>
+    <string name="partial_text_label" description="Partial text label">Partial</string>
+    <string name="final_text_label" description="Final text label">Final</string>
+    <string name="voice_empty_value" description="Empty voice field placeholder">No text yet</string>
+    <string name="tts_input_title" description="TTS input title">TTS input</string>
+    <string name="tts_input_hint" description="TTS input hint">Type text or use the recognized final phrase</string>
+    <string name="voice_controls_title" description="Voice controls title">Speech recognition</string>
+    <string name="voice_start_listening" description="Start listening button">Start listening</string>
+    <string name="voice_stop_listening" description="Stop listening button">Stop listening</string>
+    <string name="tts_controls_title" description="TTS controls title">Text to speech</string>
+    <string name="tts_play_button" description="Play TTS button">Play TTS</string>
+    <string name="tts_stop_button" description="Stop TTS button">Stop TTS</string>
+    <string name="voice_clear_button" description="Clear speech test state button">Clear state</string>
+
+</resources>
